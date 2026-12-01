@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
@@ -26,6 +27,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.Collections;
 
 /**
  * fish for Android —— 全屏网页容器
@@ -88,6 +91,23 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
         setContentView(root);
+
+        // Android 10+：将右边缘一段区域设为「系统手势排除区」，
+        // 全面屏手势（右缘内滑=返回）不再拦截这段区域，边缘滑动可正常呼出设置。
+        // 系统限制单条边缘最多生效 200dp，故取屏幕垂直中部 200dp 高度的一段。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                int w = v.getWidth(), h = v.getHeight();
+                if (w > 0 && h > 0) {
+                    int band = dp(28);
+                    int length = Math.min(dp(200), h);
+                    int top = Math.max(0, h / 2 - length / 2);
+                    Rect zone = new Rect(w - band, top, w, top + length);
+                    v.setSystemGestureExclusionRects(Collections.singletonList(zone));
+                }
+                return insets;
+            });
+        }
 
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(
@@ -188,6 +208,9 @@ public class MainActivity extends Activity {
             touchStartX = ev.getX();
             touchStartY = ev.getY();
             edgeStart = (w - x) <= dp(EDGE_DP) && y > dp(60);
+        } else if (ev.getAction() == MotionEvent.ACTION_CANCEL && edgeStart) {
+            // 被系统手势或其他组件劫持时复位，避免残留状态影响下一次滑动
+            edgeStart = false;
         } else if (ev.getAction() == MotionEvent.ACTION_UP && edgeStart) {
             float dx = x - touchStartX;
             float dy = y - touchStartY;
