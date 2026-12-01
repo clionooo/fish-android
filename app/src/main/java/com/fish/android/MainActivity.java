@@ -392,8 +392,8 @@ public class MainActivity extends Activity {
 
         // 用 ScrollView 包住卡片，防止小屏溢出
         ScrollView scroller = new ScrollView(this);
+        overlay.removeView(card);   // 必须先从原 parent 移除，否则 addView 抛 IllegalStateException 崩溃
         scroller.addView(card);
-        overlay.removeView(card);
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(
                 dp(310), ViewGroup.LayoutParams.MATCH_PARENT);
         sp.gravity = Gravity.END;
