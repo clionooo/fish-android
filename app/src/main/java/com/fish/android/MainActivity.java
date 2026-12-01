@@ -95,18 +95,11 @@ public class MainActivity extends Activity {
         // Android 10+：将右边缘一段区域设为「系统手势排除区」，
         // 全面屏手势（右缘内滑=返回）不再拦截这段区域，边缘滑动可正常呼出设置。
         // 系统限制单条边缘最多生效 200dp，故取屏幕垂直中部 200dp 高度的一段。
+        // 通过布局监听设置（不在 insets 派发中调用，避免个别 ROM 触发 insets 循环）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            root.setOnApplyWindowInsetsListener((v, insets) -> {
-                int w = v.getWidth(), h = v.getHeight();
-                if (w > 0 && h > 0) {
-                    int band = dp(28);
-                    int length = Math.min(dp(200), h);
-                    int top = Math.max(0, h / 2 - length / 2);
-                    Rect zone = new Rect(w - band, top, w, top + length);
-                    v.setSystemGestureExclusionRects(Collections.singletonList(zone));
-                }
-                return insets;
-            });
+            root.addOnLayoutChangeListener(
+                    (v, l, t, r, b, ol, ot, or2, ob2) -> applyGestureExclusion());
+            root.post(this::applyGestureExclusion);
         }
 
         web = new WebView(this);
@@ -121,6 +114,26 @@ public class MainActivity extends Activity {
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
                 getResources().getDisplayMetrics());
+    }
+
+    /** 设置系统手势排除区（带防重入与异常兜底） */
+    private Rect lastExclusionZone;
+
+    private void applyGestureExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        try {
+            int w = root.getWidth(), h = root.getHeight();
+            if (w <= 0 || h <= 0) return;
+            int band = dp(28);
+            int length = Math.min(dp(200), h);
+            int top = Math.max(0, h / 2 - length / 2);
+            Rect zone = new Rect(w - band, top, w, top + length);
+            if (zone.equals(lastExclusionZone)) return;   // 区域没变不重复设置，防 insets 循环
+            lastExclusionZone = zone;
+            root.setSystemGestureExclusionRects(Collections.singletonList(zone));
+        } catch (Exception ignored) {
+            // 个别 ROM 拒绝设置时保证启动不受影响，只是退回无排除区状态
+        }
     }
 
     private void setupWebView() {
