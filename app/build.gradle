@@ -2,6 +2,18 @@ plugins {
     id 'com.android.application'
 }
 
+// 从 local.properties 读取签名配置（该文件不入库，避免明文密码泄露）
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localProps.load(new FileInputStream(localPropsFile))
+}
+def releaseStoreFile = localProps.getProperty('release.storeFile')
+def releaseStorePassword = localProps.getProperty('release.storePassword')
+def releaseKeyAlias = localProps.getProperty('release.keyAlias')
+def releaseKeyPassword = localProps.getProperty('release.keyPassword')
+def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+
 android {
     namespace 'com.fish.android'
     compileSdk 34
@@ -14,9 +26,25 @@ android {
         versionName '1.1'
     }
 
+    // 只有本机配置了签名信息时才生成 release 签名配置；
+    // 其他人 clone 后没有这些值，仍可正常构建 debug 版。
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
